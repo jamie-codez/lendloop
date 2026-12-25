@@ -1,0 +1,48 @@
+{
+  "id": "lendloopErrors01",
+  "name": "error-handler",
+  "nodes": [
+    {
+      "id": "on-error",
+      "name": "On error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "log-failure",
+      "name": "Log failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { workflow, execution } = $input.first().json;\n// Visible in container logs and in n8n's execution list. Add a Slack or email node here to alert someone.\nconsole.log(`[automation-failed] ${workflow?.name} at \"${execution?.lastNodeExecuted}\": ${execution?.error?.message}`);\nreturn $input.all();"
+      }
+    }
+  ],
+  "connections": {
+    "On error": {
+      "main": [
+        [
+          {
+            "node": "Log failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "versionId": "lendloopErrors01-v1"
+}

@@ -1,0 +1,85 @@
+{
+  "id": "lendloopNotify01",
+  "name": "loan-notification",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "loan-event",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "lendloop-loan-event"
+    },
+    {
+      "id": "verify-and-notify",
+      "name": "Verify and notify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Verifies the HMAC signature, drops repeats, then \"sends\" a mock notification.\nconst crypto = require('crypto');\nconst { headers } = $input.first().json;\nconst raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst timestamp = String(headers['x-lendloop-timestamp'] || '');\nconst given = Buffer.from(String(headers['x-lendloop-signature'] || ''));\nconst expected = Buffer.from(crypto.createHmac('sha256', $env.WEBHOOK_SECRET)\n  .update(`${timestamp}.POST./loan-event.${raw}`).digest('hex'));\nconst fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;\nif (!$env.WEBHOOK_SECRET || !fresh || given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {\n  return [{ json: { status: 401, result: 'rejected' } }];\n}\nconst event = JSON.parse(raw);\nconst memory = $getWorkflowStaticData('global');\nmemory.seen = memory.seen || [];\nif (memory.seen.includes(event.eventId)) return [{ json: { status: 200, result: 'duplicate' } }];\n// Mock delivery. Swap for an Email or Slack node; the address is masked in logs.\nconst masked = String(event.to).replace(/^(.).*(@.*)$/, '$1***$2');\nconsole.log(`[notify] ${masked}: \"${event.toolName}\" ${event.status} (${event.startDate} to ${event.endDate})`);\nmemory.seen = [...memory.seen, event.eventId].slice(-500);\nreturn [{ json: { status: 200, result: 'sent' } }];"
+      }
+    },
+    {
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { result: $json.result } }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify and notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify and notify": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "lendloopErrors01"
+  },
+  "active": false,
+  "versionId": "lendloopNotify01-v1"
+}
